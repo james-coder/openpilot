@@ -3,6 +3,7 @@
 The render thread only reads a cached scalar. All filesystem work is done by a
 daemon worker and failure of the cabin sensor never affects the driving UI.
 """
+import contextlib
 import json
 import math
 from pathlib import Path
@@ -35,7 +36,8 @@ def latest_co2(root: Path = ROOT, now: float | None = None) -> tuple[int, float]
     if (status['state'] != 'recording' or type(status_time) not in (int, float) or
         not math.isfinite(status_time) or not 0 <= now - status_time <= STATUS_MAX_AGE):
       return None
-    with sqlite3.connect(f'file:{root / "history.sqlite"}?mode=ro', uri=True, timeout=.05) as db:
+    # The UI disables cyclic GC. SQLite's transaction context alone leaves the connection open.
+    with contextlib.closing(sqlite3.connect(f'file:{root / "history.sqlite"}?mode=ro', uri=True, timeout=.05)) as db:
       row = db.execute('SELECT t, co2, interval FROM readings ORDER BY t DESC LIMIT 1').fetchone()
     if row is None:
       return None
